@@ -1,10 +1,10 @@
-        const i18n = {
+const i18n = {
             fr: {
                 nav_lib: "Répertoire", nav_set: "Setlists", nav_view: "Visionneuse",
                 scan_title: "Importer une bibliothèque", btn_scan_folder: "📁 Dossier récursif",
                 btn_scan_files: "📄 Fichiers", btn_scan_photos: "📷 Photos",
                 btn_fullscreen: "Plein écran", scan_folder_hint: "Dossier récursif disponible selon le navigateur",
-                btn_restore: "Rétablir Accès", btn_scan: "Scanner Dossier",
+                btn_restore: "Rétablir Accès",
                 set_title: "Programmation", btn_save_set: "Enregistrer Set", btn_clear: "Vider",
                 btn_close: "✕ Fermer", btn_settings: "Filtres", btn_draw: "Dessin",
                 fx_bright: "Lum", fx_contrast: "Cont", btn_del: "Gomme",
@@ -16,7 +16,7 @@
                 scan_title: "Import library", btn_scan_folder: "📁 Recursive folder",
                 btn_scan_files: "📄 Files", btn_scan_photos: "📷 Photos",
                 btn_fullscreen: "Fullscreen", scan_folder_hint: "Recursive folder support depends on browser",
-                btn_restore: "Restore Access", btn_scan: "Scan Folder",
+                btn_restore: "Restore Access",
                 set_title: "Setlists", btn_save_set: "Save Setlist", btn_clear: "Clear",
                 btn_close: "✕ Close", btn_settings: "Filters", btn_draw: "Draw",
                 fx_bright: "Bright", fx_contrast: "Cont", btn_del: "Eraser",
@@ -56,9 +56,10 @@
         let autoScrollProgrammatic = false;       // vrai pendant la frame où c'est NOUS qui modifions scrollTop
         const AUTOSCROLL_MIN = 6, AUTOSCROLL_MAX = 140; // bornes de vitesse (px/s)
 
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 
         function setLang(lang) {
+            buildTools(lang);
             currentLang = lang; localStorage.setItem('part_lang', lang);
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
@@ -66,6 +67,7 @@
             });
             document.querySelectorAll('.lang-switch').forEach(el => el.classList.remove('active'));
             document.getElementById('lang-' + lang).classList.add('active');
+            generateAlphaBar();
             renderLibrary();
             renderSavedSets();
             updateScanSupportHint();
@@ -207,7 +209,7 @@
 
             // 2. Fallback navigateur : webkitdirectory = sélection récursive.
             const input = document.getElementById('file-input-recursive');
-            if (input) {
+            if (input && 'webkitdirectory' in input) {
                 input.value = '';
                 input.onchange = () => {
                     const chosen = Array.from(input.files || []);
@@ -446,52 +448,15 @@
         // v10 — IPAD STABLE INTERACTION EXTENSIONS
         // =====================================================================
 
-        /*
-         * Alphabet
-         * --------
-         * v8 already had generateAlphaBar(). We keep that function and wrap it
-         * only to make regeneration safe and the targets touch-friendly.
-         */
-        function refreshAlphaBarV10() {
+        function generateAlphaBar() {
             const bar = document.getElementById('alpha-bar');
-            if (!bar) return;
-            const previous = bar.dataset.v10Ready === '1';
-            if (!previous) bar.dataset.v10Ready = '1';
-
-            // Rebuild only when the bar is empty. This avoids duplicate letters
-            // if the original v8 init calls generateAlphaBar more than once.
-            if (bar.children.length === 0) {
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('').forEach(letter => {
-                    const b = document.createElement('button');
-                    b.type = 'button';
-                    b.innerText = letter;
-                    b.setAttribute('aria-label',
-                        (currentLang === 'fr' ? 'Aller aux partitions commençant par ' :
-                         'Go to scores beginning with ') + letter);
-                    b.onclick = () => {
-                        renderLibrary(letter);
-                        requestAnimationFrame(() => {
-                            const first = document.querySelector('#library-list .file-row');
-                            if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        });
-                    };
-                    bar.appendChild(b);
-                });
-            }
-        }
-
-        // Keep the original renderLibrary and simply make the alpha bar resilient.
-        function installAlphaResilienceV10() {
-            refreshAlphaBarV10();
-            if (typeof renderLibrary === 'function' && !renderLibrary.__v10AlphaWrapped) {
-                const originalRenderLibraryV10 = renderLibrary;
-                const wrappedRenderLibraryV10 = function(...args) {
-                    const result = originalRenderLibraryV10.apply(this, args);
-                    requestAnimationFrame(refreshAlphaBarV10);
-                    return result;
-                };
-                wrappedRenderLibraryV10.__v10AlphaWrapped = true;
-                renderLibrary = wrappedRenderLibraryV10;
+            bar.replaceChildren();
+            for (const letter of '★ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+                const b = document.createElement('button');
+                b.textContent = letter;
+                b.title = letter === '★' ? (currentLang === 'fr' ? 'Tout afficher' : 'Show all') : letter;
+                b.onclick = () => renderLibrary(letter === '★' ? '' : letter);
+                bar.appendChild(b);
             }
         }
 
@@ -534,7 +499,6 @@
             await mergeVirtualFiles(accepted,
                 currentLang === 'fr' ? 'Glisser-déposer' : 'Drag & Drop');
             requestAnimationFrame(() => {
-                refreshAlphaBarV10();
                 renderLibrary('');
             });
         }
@@ -686,7 +650,6 @@
         }
 
         function installV10StableIPadLayer() {
-            installAlphaResilienceV10();
             installDragDropV10();
             installPinchFallbackV10();
             installNativeScrollV10();
@@ -694,22 +657,12 @@
 
 
         async function init() {
+            if (matchMedia('(max-width: 1150px)').matches)
+                document.getElementById('viewer-sidebar').classList.add('collapsed');
             setLang(currentLang);
             loadViewPreferences();
             updateScanSupportHint();
             logPlatformProfile();
-
-            // Adapter le label du bouton selon le support de l'API
-            const btnScan = document.querySelector('[data-i18n="btn_scan"]');
-            if (typeof window.showDirectoryPicker === 'undefined') {
-                // iOS Safari ou navigateur sans File System Access API
-                btnScan.setAttribute('data-i18n-ios', '1');
-                const iosLabel = { fr: '+ Ajouter Fichiers', en: '+ Add Files' };
-                btnScan.innerText = iosLabel[currentLang];
-                btnScan.title = currentLang === 'fr'
-                    ? 'Sur iOS, sélectionnez des fichiers individuels (PDF, images)'
-                    : 'On iOS, select individual files (PDF, images)';
-            }
 
             const db = await openDB();
             const req = db.transaction("sources", "readonly").objectStore("sources").getAll();
@@ -730,7 +683,7 @@
                 }
             };
             renderSavedSets();
-            generateAlphaBar();
+
             setupPinchZoom();
             setupAutoScrollGuards();
             initViewportHeightFix();
@@ -745,6 +698,7 @@
             const chainBox = document.getElementById('autoscroll-chain');
             if (chainBox) chainBox.checked = autoScrollChain;
             
+            new Sortable(currentList, { animation: 150 });
             new Sortable(document.getElementById('sidebar-items'), {
                 animation: 180,
                 onEnd: function (evt) {
@@ -797,82 +751,9 @@
             window.addEventListener('resize', setAppVH);
         }
 
-        // --- AJOUT DE SOURCE AVEC FALLBACK iOS/SAFARI ---
-        // showDirectoryPicker n'est pas disponible sur iOS Safari.
-        // Sur iOS, on propose un input file multiple comme alternative.
-        async function addSource() {
-            // Vérification support File System Access API
-            if (typeof window.showDirectoryPicker === 'undefined') {
-                // Fallback iOS/Safari : sélection multiple de fichiers
-                addSourceFallbackIOS();
-                return;
-            }
-            try {
-                const h = await window.showDirectoryPicker({ mode: 'read' });
-                if(sources.find(s => s.name === h.name)) {
-                    alert(currentLang === 'fr' ? "Ce dossier est déjà ajouté." : "This folder is already added.");
-                    return;
-                }
-                const db = await openDB();
-                db.transaction("sources", "readwrite").objectStore("sources").put(h, h.name);
-                sources.push(h);
-                await refreshFiles();
-            } catch(e) {
-                if (e.name === 'AbortError') return; // Utilisateur a annulé
-                // Erreur inattendue → proposer le fallback
-                if (confirm(
-                    currentLang === 'fr'
-                        ? "Impossible d'accéder aux dossiers dans ce navigateur.\nVoulez-vous sélectionner vos fichiers manuellement ?"
-                        : "Cannot access folders in this browser.\nDo you want to select your files manually?"
-                )) {
-                    addSourceFallbackIOS();
-                }
-            }
-        }
-
-        // Fallback : input file multiple pour iOS Safari et navigateurs sans File System Access API
-        function addSourceFallbackIOS() {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.multiple = true;
-            input.accept = '.pdf,.png,.jpg,.jpeg,.webp,image/*,application/pdf';
-            input.style.display = 'none';
-            document.body.appendChild(input);
-            input.onchange = async () => {
-                if (!input.files || input.files.length === 0) { input.remove(); return; }
-                const newFiles = [];
-                for (const file of input.files) {
-                    if (file.name.match(/\.(pdf|png|jpg|jpeg|webp)$/i)) {
-                        // Créer un objet compatible avec le reste du code
-                        newFiles.push({ entry: { name: file.name, _blob: file, getFile: () => Promise.resolve(file) } });
-                    }
-                }
-                // Source virtuelle pour le fallback
-                const virtualSourceName = currentLang === 'fr' ? 'Fichiers sélectionnés' : 'Selected Files';
-                // Ajouter une source fictive pour l'affichage
-                if (!sources.find(s => s.name === virtualSourceName)) {
-                    sources.push({ name: virtualSourceName, _virtual: true, _files: [] });
-                }
-                const vsrc = sources.find(s => s.name === virtualSourceName);
-                vsrc._files = (vsrc._files || []).concat(newFiles);
-                files.push(...newFiles);
-                renderLibrary();
-                renderSourcesUI();
-                input.remove();
-                if (newFiles.length > 0) {
-                    const msg = currentLang === 'fr'
-                        ? `${newFiles.length} fichier(s) ajouté(s) avec succès.`
-                        : `${newFiles.length} file(s) added successfully.`;
-                    // Feedback visuel subtil
-                    const banner = document.createElement('div');
-                    banner.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);background:var(--neon-lime);color:#000;font-weight:bold;font-size:11px;padding:8px 20px;border-radius:6px;z-index:9999;letter-spacing:1px;';
-                    banner.innerText = msg;
-                    document.body.appendChild(banner);
-                    setTimeout(() => banner.remove(), 2500);
-                }
-            };
-            input.click();
-        }
+        // Compatibilité avec les anciens appels d’import.
+        function addSource() { return scanFolderEntry(); }
+        function addSourceFallbackIOS() { scanFilesEntry(); }
 
         async function removeSource(name) {
             if(!confirm(currentLang === 'fr' ? "Supprimer l'accès à ce dossier ?" : "Remove access to this folder?")) return;
@@ -941,41 +822,54 @@
                  .forEach(file => {
                     const row = document.createElement('div');
                     row.className = "file-row flex justify-between items-center p-3 px-4";
-                    row.innerHTML = `<div class="flex-grow font-medium text-zinc-300 text-[12px] truncate pr-4" onclick="viewSingle('${file.entry.name.replace(/'/g, "\\'")}')">${file.entry.name}</div>
-                                     <button onclick="handleSelectLibraryItem(this, '${file.entry.name.replace(/'/g, "\\'")}')" class="btn-jazz !py-1 transition-all duration-200">${i18n[currentLang].btn_add}</button>`;
+                    const title = document.createElement('button');
+                    title.className = 'flex-grow text-left truncate text-xs text-zinc-300';
+                    title.textContent = file.entry.name;
+                    title.onclick = () => { setFiles = [file]; currentIndex = 0; openFile(file); };
+                    const choose = document.createElement('button');
+                    choose.className = 'btn-jazz';
+                    choose.dataset.score = file.entry.name;
+                    choose.onclick = () => handleSelectLibraryItem(file.entry.name);
+                    row.append(title, choose);
                     l.appendChild(row);
                  });
+            syncChoices();
         
-            if (typeof refreshAlphaBarV10 === 'function') requestAnimationFrame(refreshAlphaBarV10);
         }
 
-        function handleSelectLibraryItem(buttonEl, filename) {
-            addToSet(filename);
-            buttonEl.classList.add('btn-add-success');
-            const originalText = buttonEl.innerText;
-            buttonEl.innerText = currentLang === 'fr' ? "Ajouté ✔" : "Added ✔";
-            setTimeout(() => {
-                buttonEl.classList.remove('btn-add-success');
-                buttonEl.innerText = originalText;
-            }, 800);
-        }
-
-        function generateAlphaBar() {
-            const bar = document.getElementById('alpha-bar');
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('').forEach(l => {
-                const b = document.createElement('button'); b.innerText = l;
-                b.onclick = () => renderLibrary(l); bar.appendChild(b);
+        const currentList = document.getElementById('set-list-current');
+        function syncChoices() {
+            const names = new Set(Array.from(currentList.children, item => item.dataset.name));
+            document.querySelectorAll('[data-score]').forEach(button => {
+                const chosen = names.has(button.dataset.score);
+                button.setAttribute('aria-pressed', String(chosen));
+                button.classList.toggle('btn-add-success', chosen);
+                button.textContent = chosen ? (currentLang === 'fr' ? '✓ Retirer' : '✓ Remove') : i18n[currentLang].btn_add;
             });
+        }
+        new MutationObserver(syncChoices).observe(currentList, {childList:true});
+        function handleSelectLibraryItem(name) {
+            const item = Array.from(currentList.children).find(row => row.dataset.name === name);
+            if (item) item.remove();
+            else addToSet(name);
+            syncChoices();
         }
 
         function addToSet(name) {
             const div = document.createElement('div');
             div.className = "flex justify-between items-center bg-[#141419] p-3 mb-2 rounded border border-white/5 cursor-move";
             div.dataset.name = name;
-            div.innerHTML = `<span class="text-[11px] text-zinc-300 font-bold truncate pr-3">${name}</span> 
+            div.innerHTML = `<span class="text-[11px] text-zinc-300 font-bold truncate pr-3"></span> 
                              <button onclick="this.parentElement.remove()" class="text-pink-500 font-bold px-2">✕</button>`;
-            document.getElementById('set-list-current').appendChild(div);
-            new Sortable(document.getElementById('set-list-current'), { animation: 150 });
+            div.firstElementChild.textContent = name;
+            const repeat = document.createElement('button');
+            repeat.textContent = '＋';
+            repeat.title = currentLang === 'fr' ? 'Ajouter à nouveau' : 'Add again';
+            repeat.className = 'ml-auto px-3 text-lime-400';
+            repeat.onclick = () => addToSet(name);
+            div.insertBefore(repeat,div.lastElementChild);
+            currentList.appendChild(div);
+
         }
 
         function saveCurrentSet() {
@@ -1354,10 +1248,9 @@
         // =====================================================================
         // OUVERTURE ET RENDU D'UN FICHIER — TOUTES PLATEFORMES
         // =====================================================================
-        let viewerLoadId = 0;
         async function openFile(obj) {
             if(!obj) return;
-            const loadId = ++viewerLoadId;
+            undoStack.length = redoStack.length = 0; updateTools();
             switchTab('view');
 
             const container = document.getElementById('viewer-content');
@@ -1386,15 +1279,13 @@
                     showLoadingSpinner(container, currentLang === 'fr' ? 'Lecture PDF...' : 'Reading PDF...');
 
                     const pdfRaw = await readFileAsArrayBuffer(obj.entry);
-                    if (loadId !== viewerLoadId) return;
 
                     showLoadingSpinner(container, currentLang === 'fr' ? 'Décodage PDF...' : 'Decoding PDF...');
 
                     // Copie obligatoire : pdfjsLib.getDocument() transfère
                     // la propriété du buffer (ArrayBuffer devient detached)
                     const pdfBuffer = pdfRaw.slice(0);
-                    const pdf = await pdfjsLib.getDocument({ data: pdfBuffer }).promise;
-                    if (loadId !== viewerLoadId) { await pdf.destroy(); return; }
+                    const pdf = await pdfjsLib.getDocument({isEvalSupported:false, data: pdfBuffer }).promise;
 
                     // Vider le spinner seulement après décodage réussi
                     container.innerHTML = '';
@@ -1428,7 +1319,6 @@
 
                     for (let i = 1; i <= pdf.numPages; i++) {
                         const page     = await pdf.getPage(i);
-                        if (loadId !== viewerLoadId) { await pdf.destroy(); return; }
                         const viewport = page.getViewport({ scale: pdfScale });
 
                         const wrapper = document.createElement('div');
@@ -1452,7 +1342,6 @@
                             viewport
                         }).promise;
 
-                        if (loadId !== viewerLoadId) { await pdf.destroy(); return; }
                         setupDrawing(anno, fileName, i);
                     }
 
@@ -1465,7 +1354,6 @@
                     showLoadingSpinner(container, currentLang === 'fr' ? 'Lecture image...' : 'Reading image...');
 
                     const dataUrl = await readFileAsDataURL(obj.entry);
-                    if (loadId !== viewerLoadId) return;
 
                     // Vider le spinner seulement après lecture réussie
                     container.innerHTML = '';
@@ -1493,14 +1381,13 @@
                     };
 
                     img.onerror = () => {
-                        if (loadId === viewerLoadId) showFileError(container, new Error('Image decode failed'), fileName);
+                        showFileError(container, new Error('Image decode failed'), fileName);
                     };
 
                     img.src = dataUrl;
                 }
 
             } catch (err) {
-                if (loadId !== viewerLoadId) return;
                 showFileError(container, err, fileName);
             }
 
@@ -1541,7 +1428,7 @@
         }
 
         window.addEventListener('keydown', (e) => {
-            if(document.querySelector('dialog[open]') || document.activeElement.tagName === 'INPUT') return;
+            if(document.activeElement.tagName === 'INPUT') return;
             const sc = document.getElementById('scroll-container');
             if(e.code === "Space") { e.preventDefault(); nextFile(); }
             if(e.key === "ArrowRight") nextFile();
@@ -1556,117 +1443,6 @@
         });
 
         // --- MOTEUR DE TRACÉ ROBUSTE ANTI-CONFLIT TACTILE ---
-        function setupDrawing(canvas, fileName, pIdx) {
-            const ctx = canvas.getContext('2d');
-            const key = fileName + "_" + pIdx;
-            
-            if(annotations[key]) {
-                const img = new Image(); img.src = annotations[key];
-                img.onload = () => ctx.drawImage(img,0,0);
-            }
-            let isPainting = false;
-            
-            const getCanvasCoordinate = (e) => {
-                const rect = canvas.getBoundingClientRect();
-                let clientX, clientY;
-                
-                if (e.touches && e.touches.length > 0) {
-                    clientX = e.touches[0].clientX;
-                    clientY = e.touches[0].clientY;
-                } else {
-                    clientX = e.clientX;
-                    clientY = e.clientY;
-                }
-                
-                const x = (clientX - rect.left) * (canvas.width / rect.width);
-                const y = (clientY - rect.top) * (canvas.height / rect.height);
-                return { x, y };
-            };
-            
-            const start = (e) => {
-                if(!isDrawingMode) return; 
-                isPainting = true;
-
-                // NOUVEAU v7 : un trait de dessin met immédiatement l'auto-scroll
-                // en pause — condition explicite du cahier des charges pour que
-                // le défilement automatique ne "perturbe jamais le dessin".
-                if (autoScrollOn) pauseAutoScrollForDrawing();
-
-                // Bloque le défilement de la page sur mobile pendant le dessin
-                if(e.cancelable) e.preventDefault(); 
-                
-                undoStack.push({key, data: canvas.toDataURL()});
-                if(undoStack.length > 40) undoStack.shift();
-                
-                const pos = getCanvasCoordinate(e); 
-                ctx.beginPath(); 
-                ctx.moveTo(pos.x, pos.y);
-            };
-            
-            const draw = (e) => {
-                if(!isPainting || !isDrawingMode) return;
-                if(e.cancelable) e.preventDefault();
-                
-                const pos = getCanvasCoordinate(e); 
-                ctx.lineCap = 'round'; 
-                ctx.lineJoin = 'round';
-                
-                if(annoColor === 'eraser') { 
-                    ctx.globalCompositeOperation = 'destination-out'; 
-                    ctx.lineWidth = annoSize * 4; 
-                } else { 
-                    ctx.globalCompositeOperation = 'source-over'; 
-                    ctx.strokeStyle = annoColor; 
-                    ctx.lineWidth = annoSize; 
-                }
-                ctx.lineTo(pos.x, pos.y); 
-                ctx.stroke(); 
-            };
-            
-            const stop = (e) => { 
-                if(!isPainting) return; 
-                isPainting = false; 
-                annotations[key] = canvas.toDataURL();
-                localStorage.setItem('part_annos_v3', JSON.stringify(annotations));
-                // NOUVEAU v7 : la reprise de l'auto-scroll est différée de
-                // quelques centaines de ms pour absorber une série de petits
-                // traits rapprochés sans faire repartir/re-pauser le défilement en boucle.
-                if (autoScrollOn) resumeAutoScrollAfterDrawing();
-            };
-            
-            canvas.addEventListener('mousedown', start); 
-            canvas.addEventListener('mousemove', draw);
-            window.addEventListener('mouseup', stop);
-            
-            canvas.addEventListener('touchstart', start, {passive:false}); 
-            canvas.addEventListener('touchmove', draw, {passive:false});
-            canvas.addEventListener('touchend', stop);
-        }
-
-        function undoLast() {
-            if(undoStack.length === 0) return;
-            const last = undoStack.pop();
-            const canvases = document.querySelectorAll('.anno-canvas');
-            canvases.forEach(c => {
-                const ctx = c.getContext('2d');
-                const img = new Image();
-                img.src = last.data;
-                img.onload = () => { ctx.clearRect(0,0,c.width,c.height); ctx.drawImage(img,0,0); };
-            });
-        }
-
-        function clearCurrentPage() { 
-            if(confirm("Effacer définitivement vos annotations sur ce document ?")) { 
-                document.querySelectorAll('.anno-canvas').forEach(c => c.getContext('2d').clearRect(0,0,c.width,c.height)); 
-                if(setFiles[currentIndex]) {
-                    for (let key in annotations) {
-                        if (key.startsWith(setFiles[currentIndex].entry.name)) delete annotations[key];
-                    }
-                    localStorage.setItem('part_annos_v3', JSON.stringify(annotations));
-                }
-            } 
-        }
-
         function setupPinchZoom() {
             const el = document.getElementById('scroll-container');
             
@@ -1690,8 +1466,7 @@
             el.addEventListener('touchend', (e) => { if (e.touches.length < 2) startDist = 0; }, { passive: true });
         }
 
-        function switchTab(id) {
-            if (id !== 'view') viewerLoadId++; 
+        function switchTab(id) { 
             // NOUVEAU v7 : quitter la visionneuse coupe systématiquement l'auto-scroll,
             // qu'on parte via "Accueil", "✕", ou un autre onglet.
             if (id !== 'view' && autoScrollOn) stopAutoScroll();
@@ -1701,6 +1476,11 @@
             });
             document.getElementById('sec-'+id).classList.remove('hidden'); 
             document.getElementById('tab-'+id).classList.add('tab-active');
+            if (id === 'view') {
+                uiVisible = true;
+                Object.assign(document.getElementById('viewer-header').style,{opacity:1,pointerEvents:'auto'});
+                document.getElementById('viewer-nav').style.opacity = 1;
+            }
             if(id==='view') document.getElementById('tab-view').classList.remove('opacity-20');
         }
 
@@ -1711,12 +1491,9 @@
             setFiles.forEach((f, i) => {
                 const div = document.createElement('div');
                 div.className = `sidebar-item ${i === currentIndex ? 'active' : ''}`;
-                const label = document.createElement('span');
-                label.className = 'truncate pr-2';
-                label.textContent = `${i + 1} · ${f.entry.name}`;
-                const handle = document.createElement('span');
-                handle.textContent = '☰';
-                div.append(label, handle);
+                div.innerHTML = `<div class="flex items-center truncate"><span class="opacity-40 mr-2.5 font-bold text-[10px]">${i+1}</span>
+                                 <span class="truncate pr-2">${f.entry.name}</span></div>
+                                 <span class="text-zinc-600 font-bold text-[10px] select-none">☰</span>`;
                 div.onclick = (e) => { 
                     if(e.target.innerText === '☰') return;
                     currentIndex = i; 
@@ -2059,7 +1836,7 @@
         }
 
         function toggleUI() {
-            if (isDrawingMode || isFxMode || currentZoom > 1.05) {
+            if (uiVisible && (isDrawingMode || isFxMode || currentZoom > 1.05)) {
                 return; 
             }
             uiVisible = !uiVisible;
@@ -2073,19 +1850,6 @@
             if(t==='bright') { r.style.setProperty('--page-bright', v); document.getElementById('val-bright').innerText = Math.round(v*100)+'%'; }
             if(t==='contrast') { r.style.setProperty('--page-contrast', v); document.getElementById('val-contrast').innerText = Math.round(v*100)+'%'; }
         }
-
-        function setAnnoColor(c, el) { 
-            annoColor = c; 
-            document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active')); 
-            if(el) el.classList.add('active'); 
-        }
-        
-        function setAnnoSize(s, el) { 
-            annoSize = s; 
-            document.querySelectorAll('.size-btn').forEach(d => d.classList.remove('active')); 
-            if(el) el.classList.add('active'); 
-        }
-
 
         // =====================================================================
         // v8 — GARDE-FOU D'INTERFACE : les contrôles ne peuvent pas être

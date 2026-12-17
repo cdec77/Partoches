@@ -1,0 +1,39 @@
+nav.glass, #viewer-header {
+    background: #08090d;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: calc(6px + var(--safe-top)) max(8px,var(--safe-right)) 6px max(8px,var(--safe-left));
+    align-items:center;
+    pointer-events:auto;
+}
+nav.glass {z-index:300}
+nav.glass > div {position:static;transform:none}
+nav.glass button,.lang-switch,#viewer-header button,[data-score] {min-height:44px;touch-action:manipulation}
+.lang-switch {display:grid;place-items:center;min-width:32px}
+#viewer-header {z-index:900;overflow-x:auto;gap:12px;white-space:nowrap;touch-action:pan-x}
+#viewer-header > div {flex:none}
+#viewer-sidebar {padding-top:calc(58px + var(--safe-top))}
+#sec-view #anno-toolbar {
+    position:absolute;z-index:890;top:calc(65px + var(--safe-top));
+    left:50%;transform:translateX(-50%);flex-direction:row;
+    width:max-content;max-width:96vw;overflow-x:auto;gap:3px;
+    padding:4px;align-items:center;color:#20232b;background:#f4f4f6;
+    border:1px solid #ccc;border-radius:14px;box-shadow:0 3px 15px #0005;
+}
+#anno-toolbar > * {flex:none;height:44px;min-width:44px;border-radius:9px;font:22px system-ui}
+#anno-toolbar button[aria-pressed=true] {background:#d7e8ff;color:#0058bf}
+#anno-toolbar button:disabled {opacity:.3}
+#anno-toolbar input {width:44px;padding:5px}
+#anno-toolbar select {background:white;font-size:15px}
+#anno-toolbar .swatch::after {content:"";display:block;width:24px;height:24px;margin:auto;border-radius:100%;background:var(--ink);border:1px solid #0002}
+#anno-toolbar .swatch[aria-pressed=true]::after {outline:2px solid #0058bf;outline-offset:2px}
+#scroll-container.anno-active #viewer-content {padding-top:calc(132px + var(--safe-top))}
+.page-wrapper canvas.anno-canvas {width:100%!important;height:100%!important;object-fit:fill}
+.page-wrapper > :first-child {height:auto!important;max-height:80vh!important;width:auto!important;max-width:96vw}
+@media(max-width:550px){
+    nav.glass .tab-btn {font-size:10px;letter-spacing:0}
+    nav.glass {gap:4px}
+    .lang-switch {padding:0;min-width:26px}
+}
+#scroll-container:not(.anno-active) .page-wrapper,
+#scroll-container:not(.anno-active) .page-wrapper > :first-child {touch-action:pan-x pan-y pinch-zoom}
